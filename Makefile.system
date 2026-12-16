@@ -272,7 +272,6 @@ ifeq ($(ARCH), x86_64)
 SMALL_MATRIX_OPT = 1
 else ifeq ($(ARCH), power)
 SMALL_MATRIX_OPT = 1
-BUILD_BFLOAT16 = 1
 else ifeq ($(ARCH), arm64)
 SMALL_MATRIX_OPT = 1
 BUILD_BFLOAT16 = 1
@@ -341,6 +340,12 @@ HAVE_AVX2=
 HAVE_FMA3=
 HAVE_SME=
 include $(TOPDIR)/Makefile_kernel.conf
+endif
+
+# ARCH is only known after Makefile.conf has been included
+ifeq ($(ARCH), power)
+BUILD_BFLOAT16 = 1
+BUILD_HFLOAT16 = 1
 endif
 
 

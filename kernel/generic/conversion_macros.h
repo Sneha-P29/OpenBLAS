@@ -70,15 +70,49 @@ static bfloat16 f32tobfloat16(float value) {
 
 #elif defined(HFLOAT16)
 
+static inline float hfloat16tof32(hfloat16 value)
+{
+#if defined(POWER8) || defined(POWER9) || defined(POWER10) || !defined(__FLT16_MANT_DIG__)
+  uint32_t h = (uint32_t)value;
+  uint32_t sign = (h & 0x8000) << 16;
+  uint32_t exp = (h >> 10) & 0x1f;
+  uint32_t frac = h & 0x3ff;
+  union { uint32_t u; float f; } res;
+
+  if (exp == 0) {
+    if (frac == 0) {
+      res.u = sign;
+      return res.f;
+    }
+    while ((frac & 0x400) == 0) {
+      frac <<= 1;
+      exp--;
+    }
+    exp++;
+    frac &= 0x3ff;
+    res.u = sign | ((exp + (127 - 15)) << 23) | (frac << 13);
+    return res.f;
+  } else if (exp == 31) {
+    res.u = sign | 0x7f800000 | (frac << 13);
+    return res.f;
+  }
+
+  res.u = sign | ((exp + (127 - 15)) << 23) | (frac << 13);
+  return res.f;
+#else
+  return (float)(value);
+#endif
+}
+
 #ifdef HGEMM
 #define ALPHA (float)(alpha)
 #define BETA (float)(beta)
-#define TO_F32(x) ((float)(x))
+#define TO_F32(x) (hfloat16tof32(x))
 #define TO_OUTPUT(x) ((_Float16)(x))
 #else
 #define ALPHA alpha
 #define BETA beta
-#define TO_F32(x) ((float)(x))
+#define TO_F32(x) (hfloat16tof32(x))
 #define TO_OUTPUT(x) x
 #endif
 
