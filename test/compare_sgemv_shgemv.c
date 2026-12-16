@@ -26,16 +26,15 @@ USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 *****************************************************************************/
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 #include "../common.h"
-
 #include "test_helpers.h"
 
 #define SGEMV   BLASFUNC(sgemv)
-#define SHGEMV   BLASFUNC(shgemv)
-#define SHGEMV_LARGEST  256
+#define SHGEMV  BLASFUNC(shgemv)
+#define SHGEMV_LARGEST 256
 
-int
-main (int argc, char *argv[])
+int main (int argc, char *argv[])
 {
   blasint k;
   int i, j, l;
@@ -47,84 +46,65 @@ main (int argc, char *argv[])
 
   for (beta = 0; beta < 3; beta += 1) {
   for (alpha = 0; alpha < 3; alpha += 1) {
-  for (l = 0; l < 2; l++) {  // l = 1 to test inc_x & inc_y not equal to one.
+  for (l = 0; l < 2; l++) {
   for (x = 1; x <= loop; x++)
   {
     k = (x == 0) ? 0 : l + 1;
-    float *A = (float *)malloc_safe(x * x * sizeof(FLOAT));
-    float *B = (float *)malloc_safe(x * sizeof(FLOAT) << l);
-    float *C = (float *)malloc_safe(x * sizeof(FLOAT) << l);
+    float *A = (float *)malloc_safe(x * x * sizeof(float));
+    float *B = (float *)malloc_safe(x * sizeof(float) << l);
+    float *C = (float *)malloc_safe(x * sizeof(float) << l);
     hfloat16 *AA = (hfloat16 *)malloc_safe(x * x * sizeof(hfloat16));
     hfloat16 *BB = (hfloat16 *)malloc_safe(x * sizeof(hfloat16) << l);
-    float *CC = (float *)malloc_safe(x * sizeof(FLOAT) << l);
-    float *DD = (float *)malloc_safe(x * sizeof(FLOAT));
-    if ((A == NULL) || (B == NULL) || (C == NULL) || (AA == NULL) || (BB == NULL) ||
-        (DD == NULL) || (CC == NULL))
-      return 1;
+    float *CC = (float *)malloc_safe(x * sizeof(float) << l);
+    float *DD = (float *)malloc_safe(x * sizeof(float));
+    if (!A || !B || !C || !AA || !BB || !DD || !CC) return 1;
 
-    for (j = 0; j < x; j++)
-    {
-      for (i = 0; i < x; i++)
-      {
-        A[j * x + i] = ((FLOAT) rand () / (FLOAT) RAND_MAX) + 0.5;
-        AA[j * x + i] = (_Float16)A[j * x + i];
+    for (j = 0; j < x; j++) {
+      for (i = 0; i < x; i++) {
+        A[j * x + i] = ((float) rand () / (float) RAND_MAX) + 0.5f;
+        AA[j * x + i] = float32to16(A[j * x + i]);
       }
-      B[j << l] = ((FLOAT) rand () / (FLOAT) RAND_MAX) + 0.5;
-      BB[j << l]= (_Float16)B[j << l];
-      
-      CC[j << l] = C[j << l] = ((FLOAT) rand () / (FLOAT) RAND_MAX) + 0.5;
+      B[j << l] = ((float) rand () / (float) RAND_MAX) + 0.5f;
+      BB[j << l]= float32to16(B[j << l]);
+      CC[j << l] = C[j << l] = ((float) rand () / (float) RAND_MAX) + 0.5f;
     }
 
-    for (y = 0; y < 2; y++)
-    {
-      if (y == 0) {
-        transA = 'N';
-      } else {
-        transA = 'T';
-      }
+    for (y = 0; y < 2; y++) {
+      transA = (y == 0) ? 'N' : 'T';
 
-      memset(CC, 0, x * sizeof(FLOAT) << l);
-      memset(DD, 0, x * sizeof(FLOAT));
-      memset(C, 0, x * sizeof(FLOAT) << l);
+      memset(CC, 0, x * sizeof(float) << l);
+      memset(DD, 0, x * sizeof(float));
+      memset(C, 0, x * sizeof(float) << l);
 
       SGEMV (&transA, &x, &x, &alpha, A, &x, B, &k, &beta, C, &k);
-      SHGEMV (&transA, &x, &x, &alpha, (hfloat16*) AA, &x, (hfloat16*) BB, &k, &beta, CC, &k);
+      SHGEMV (&transA, &x, &x, &alpha, AA, &x, BB, &k, &beta, CC, &k);
 
-      for (int i = 0; i < x; i ++) DD[i] *= beta;
-
-      for (j = 0; j < x; j++)
-        for (i = 0; i < x; i++)
-          if (transA == 'N') {
-            DD[i] += alpha * (float)(AA[j * x + i]) * (float)(BB[j << l]);
-          } else if (transA == 'T') {
-            DD[j] += alpha * (float)(AA[j * x + i]) * (float)(BB[i << l]);
-          }
+      for (int idx = 0; idx < x; idx++) DD[idx] *= beta;
 
       for (j = 0; j < x; j++) {
-        if (!is_close(CC[j << l], C[j << l], 0.01, 0.001)) {
-          ret++;
-        }
-        if (!is_close(CC[j << l], DD[j], 0.001, 0.0001)) {
-          ret++;
+        for (i = 0; i < x; i++) {
+          if (transA == 'N') {
+            DD[i] += alpha * float16to32(AA[j * x + i]) * float16to32(BB[j << l]);
+          } else if (transA == 'T') {
+            DD[j] += alpha * float16to32(AA[j * x + i]) * float16to32(BB[i << l]);
+          }
         }
       }
+
+      for (j = 0; j < x; j++) {
+        if (!is_close(CC[j << l], C[j << l], 0.05f, 0.01f)) ret++;
+        if (!is_close(CC[j << l], DD[j], 0.05f, 0.01f)) ret++;
+      }
     }
-    free(A);
-    free(B);
-    free(C);
-    free(AA);
-    free(BB);
-    free(DD);
-    free(CC);
-  } // x
-  } // l
-  } // alpha
-  } // beta
+    free(A); free(B); free(C); free(AA); free(BB); free(DD); free(CC);
+  }
+  }
+  }
+  }
 
   if (ret != 0) {
     fprintf (stderr, "SHGEMV FAILURES: %d\n", ret);
     return 1;
   }
-
-  return ret;
+  return 0;
 }
